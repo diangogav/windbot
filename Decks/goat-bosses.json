@@ -1,0 +1,4 @@
+[
+	{ "name": "GoatSampleMachine", "aggression": 0.8, "holdTraps": false, "chainLifeFloor": 1000 },
+	{ "name": "GoatSampleFire", "aggression": 0.2, "holdTraps": true, "chainLifeFloor": 3000 }
+]
