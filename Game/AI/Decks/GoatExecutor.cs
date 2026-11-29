@@ -19,16 +19,21 @@ namespace WindBot.Game.AI.Decks
     // Decks: AI_GoatControl.ydk by default; any Goat list through DeckFile or DeckCode.
     // NotFinished keeps it out of the random bot pool until it beats the Lucky baseline.
     [Deck("Goat", "AI_GoatControl", "NotFinished")]
+    // Sample bosses: one executor, a deck each, behaviour from Decks/goat-bosses.json.
+    [Deck("GoatSampleMachine", "AI_GoatSampleMachine", "NotFinished")]
+    [Deck("GoatSampleFire", "AI_GoatSampleFire", "NotFinished")]
     public class GoatExecutor : DefaultExecutor
     {
         private const int MaxSpellTrapSetsPerTurn = 3;
 
         private readonly Dictionary<int, Func<bool>> _knownActivations;
+        private readonly GoatBossProfile _profile;
         private int _spellTrapSetsThisTurn;
 
         public GoatExecutor(GameAI ai, Duel duel)
             : base(ai, duel)
         {
+            _profile = GoatBossProfile.For(ai.Game.Deck);
             _knownActivations = new Dictionary<int, Func<bool>>
             {
                 { _CardId.MysticalSpaceTyphoon, DefaultMysticalSpaceTyphoon },
@@ -95,6 +100,9 @@ namespace WindBot.Game.AI.Decks
         {
             if (defender.IsFaceup() && !defender.IsDisabled() && GoatCards.DoNotAttack.Contains(OfficialCode(defender)))
                 return false;
+            // A cautious boss does not swing blindly into a face-down monster with a small attacker.
+            if (_profile.Aggression < 0.4 && defender.IsFacedown() && attacker.Attack < 1900)
+                return false;
             return base.OnPreBattleBetween(attacker, defender);
         }
 
@@ -123,6 +131,8 @@ namespace WindBot.Game.AI.Decks
             if (!IsKnown(Card))
                 return false;
             if (DefaultCheckWhetherCardIsNegated(Card))
+                return false;
+            if (OfficialCode(Card) == _CardId.SolemnJudgment && Bot.LifePoints <= _profile.ChainLifeFloor)
                 return false;
             return _knownActivations[OfficialCode(Card)]();
         }
@@ -157,6 +167,8 @@ namespace WindBot.Game.AI.Decks
         // opponent's End Phase instead of being spent at the first open window.
         private bool TrapWindow()
         {
+            if (!_profile.HoldTraps)
+                return EagerTrapWindow();
             bool summoned = Duel.LastChainPlayer == -1 && Duel.LastSummonPlayer == 1;
             bool answer = OpponentChainWorthAnswering() || summoned;
             if (Duel.Player == 0)
@@ -166,6 +178,18 @@ namespace WindBot.Game.AI.Decks
             if (Duel.Phase == DuelPhase.Draw)
                 return GoatCards.DrawWindow.Contains(OfficialCode(Card));
             return Duel.Phase == DuelPhase.End;
+        }
+
+        // A boss that does not hold its traps spends them at the first opposing
+        // action, attack, Draw Phase or End Phase.
+        private bool EagerTrapWindow()
+        {
+            bool opponentActed = Duel.LastChainPlayer == 1
+                || (Duel.LastChainPlayer == -1 && Duel.LastSummonPlayer == 1);
+            if (Duel.Player == 0)
+                return opponentActed;
+            return opponentActed || Bot.UnderAttack
+                || Duel.Phase == DuelPhase.Draw || Duel.Phase == DuelPhase.End;
         }
 
         // Answer an opposing chain link when it is removal, or when our card
@@ -213,8 +237,8 @@ namespace WindBot.Game.AI.Decks
         }
 
         // Normal Summon the strongest monster that can be summoned now, when it
-        // beats the opponent's best monster or their field is empty. Flip
-        // monsters are Set instead.
+        // beats the opponent's best monster or their field is empty; the boss's
+        // aggression moves that line. Flip monsters are Set instead.
         private bool NormalSummon()
         {
             if (Card.HasType(CardType.Flip) || !DefaultMonsterSummon())
@@ -224,7 +248,11 @@ namespace WindBot.Game.AI.Decks
                 return false;
             if (Enemy.GetMonsterCount() == 0)
                 return true;
-            return Card.Attack > Util.GetBestPower(Enemy);
+            int enemyBest = Util.GetBestPower(Enemy);
+            if (Card.Attack > enemyBest)
+                return _profile.Aggression >= 0.3 || Card.Attack >= enemyBest + 300;
+            // An aggressive boss also puts a decent beater on the field to pressure.
+            return _profile.Aggression >= 0.7 && Card.Attack >= 1600;
         }
 
         // Set a monster when no Normal Summon was worth it: a Flip monster first,
