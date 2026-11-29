@@ -5,6 +5,7 @@ using YGOSharp.OCGWrapper.Enums;
 using WindBot;
 using WindBot.Game;
 using WindBot.Game.AI;
+using WindBot.Game.AI.Enums;
 
 namespace WindBot.Game.AI.Decks
 {
@@ -44,6 +45,12 @@ namespace WindBot.Game.AI.Decks
                 { _CardId.Raigeki, DefaultRaigeki },
                 { _CardId.RingOfDestruction, RingOfDestruction }
             };
+            // Solemn Judgment keeps its default routine; the other negators wait for removal or a big summon.
+            foreach (int negator in GoatCards.Negation)
+            {
+                if (!_knownActivations.ContainsKey(negator))
+                    _knownActivations.Add(negator, NegationResponse);
+            }
 
             AddExecutor(ExecutorType.Activate, KnownActivation);
             AddExecutor(ExecutorType.SpSummon, SpecialSummon);
@@ -68,19 +75,37 @@ namespace WindBot.Game.AI.Decks
             IList<ClientCard> baseSelection = base.OnSelectCard(cards, min, max, hint, cancelable);
             if (baseSelection != null)
                 return baseSelection;
-            return CardValue.ByHint(cards, hint, min, max);
+            return CardValue.ByHint(cards, hint, min, max, GoatValue);
         }
 
         public override IList<ClientCard> OnSelectTribute(IList<ClientCard> cards, int min, int max, int hint, bool cancelable)
         {
             if (AI.HaveSelectedCards())
                 return null;
-            return CardValue.ByHint(cards, HintMsg.Release, min, max);
+            return CardValue.ByHint(cards, HintMsg.Release, min, max, GoatValue);
         }
 
         public override IList<ClientCard> OnSelectFusionMaterial(IList<ClientCard> cards, int min, int max)
         {
-            return CardValue.ByHint(cards, HintMsg.FusionMaterial, min, max);
+            return CardValue.ByHint(cards, HintMsg.FusionMaterial, min, max, GoatValue);
+        }
+
+        // Spirit Reaper survives battle and Giant Germ hurts the attacker: leave them alone.
+        public override bool OnPreBattleBetween(ClientCard attacker, ClientCard defender)
+        {
+            if (defender.IsFaceup() && !defender.IsDisabled() && GoatCards.DoNotAttack.Contains(OfficialCode(defender)))
+                return false;
+            return base.OnPreBattleBetween(attacker, defender);
+        }
+
+        // Floaters (Sangan, Sinister Serpent...) gain value when they leave the
+        // field: a poor removal target and the first card to pay a cost with.
+        private int GoatValue(ClientCard card)
+        {
+            int value = CardValue.Value(card);
+            if (card != null && card.Id != 0 && GoatCards.Floaters.Contains(OfficialCode(card)))
+                return value / 4;
+            return value;
         }
 
         private int OfficialCode(ClientCard card)
@@ -120,7 +145,7 @@ namespace WindBot.Game.AI.Decks
             if (Card.IsTrap())
                 return TrapWindow();
             if (Card.HasType(CardType.QuickPlay) && Duel.Player == 1)
-                return Duel.LastChainPlayer == 1;
+                return OpponentChainWorthAnswering();
             if (Card.HasType(CardType.Continuous) && Bot.HasInSpellZone(Card.Id, true))
                 return false;
             return Duel.Player == 0;
@@ -128,18 +153,45 @@ namespace WindBot.Game.AI.Decks
 
         // The core offers a trap only where it can be activated, so Mirror Force
         // and Sakuretsu Armor come up on an attack and Drop Off on a draw. Free
-        // chain traps wait for the opponent to act or for their Draw and End
-        // Phases instead of being spent at the first open window.
+        // chain traps answer removal and summons, and otherwise wait for the
+        // opponent's End Phase instead of being spent at the first open window.
         private bool TrapWindow()
         {
-            bool opponentActed = Duel.LastChainPlayer == 1
-                || (Duel.LastChainPlayer == -1 && Duel.LastSummonPlayer == 1);
+            bool summoned = Duel.LastChainPlayer == -1 && Duel.LastSummonPlayer == 1;
+            bool answer = OpponentChainWorthAnswering() || summoned;
             if (Duel.Player == 0)
-                return opponentActed;
-            return opponentActed
-                || Bot.UnderAttack
-                || Duel.Phase == DuelPhase.Draw
-                || Duel.Phase == DuelPhase.End;
+                return answer;
+            if (answer || Bot.UnderAttack)
+                return true;
+            if (Duel.Phase == DuelPhase.Draw)
+                return GoatCards.DrawWindow.Contains(OfficialCode(Card));
+            return Duel.Phase == DuelPhase.End;
+        }
+
+        // Answer an opposing chain link when it is removal, or when our card
+        // pays off on any link (Jar of Greed, Scapegoat...). A harmless link
+        // such as Pot of Greed is not worth a card.
+        private bool OpponentChainWorthAnswering()
+        {
+            if (Duel.LastChainPlayer != 1)
+                return false;
+            if (GoatCards.FreeValue.Contains(OfficialCode(Card)))
+                return true;
+            ClientCard last = Duel.CurrentChain.LastOrDefault();
+            return last != null && last.Controller == 1 && GoatCards.Removal.Contains(OfficialCode(last));
+        }
+
+        // Magic Jammer, Seven Tools, Divine Wrath and Horn of Heaven: negate
+        // opposing removal, or a summon of a monster that beats our field.
+        private bool NegationResponse()
+        {
+            ClientCard last = Duel.CurrentChain.LastOrDefault();
+            if (last != null)
+                return last.Controller == 1 && GoatCards.Removal.Contains(OfficialCode(last));
+            if (Duel.LastSummonPlayer != 1)
+                return false;
+            int ourBest = Bot.GetMonsterCount() == 0 ? 0 : Util.GetBestPower(Bot);
+            return Enemy.GetMonsters().Any(card => card.IsFaceup() && card.Attack >= 1900 && card.Attack > ourBest);
         }
 
         // Pre-errata Ring of Destruction deals the destroyed monster's ATK to

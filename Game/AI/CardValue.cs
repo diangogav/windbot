@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using YGOSharp.OCGWrapper.Enums;
@@ -63,10 +64,12 @@ namespace WindBot.Game.AI
         /// <summary>
         /// Chooses cards for a selection from its hint. Returns null when the
         /// list cannot satisfy <paramref name="min"/>, so the caller falls back
-        /// to the default selection.
+        /// to the default selection. <paramref name="value"/> replaces
+        /// <see cref="Value"/> to weigh cards with format knowledge.
         /// </summary>
-        public static IList<ClientCard> ByHint(IList<ClientCard> cards, int hint, int min, int max)
+        public static IList<ClientCard> ByHint(IList<ClientCard> cards, int hint, int min, int max, Func<ClientCard, int> value = null)
         {
+            Func<ClientCard, int> worth = value ?? new Func<ClientCard, int>(Value);
             if (cards == null || cards.Count < min)
                 return null;
             if (max > cards.Count)
@@ -79,36 +82,36 @@ namespace WindBot.Game.AI
             if (hint == HintMsg.Equip)
             {
                 // Our best monster first; an opposing one only if it is the only choice (Snatch Steal).
-                selected.AddRange(ours.OrderByDescending(Value));
-                selected.AddRange(theirs.OrderByDescending(Value));
+                selected.AddRange(ours.OrderByDescending(worth));
+                selected.AddRange(theirs.OrderByDescending(worth));
                 return selected.Take(min > 0 ? min : 1).Take(max).ToList();
             }
 
             if (CostHints.Contains(hint) || IsOwnCost(hint, ours, theirs))
             {
-                selected.AddRange(ours.OrderBy(Value));
-                selected.AddRange(theirs.OrderBy(Value));
+                selected.AddRange(ours.OrderBy(worth));
+                selected.AddRange(theirs.OrderBy(worth));
                 return selected.Take(min).ToList();
             }
 
             if (RemovalHints.Contains(hint))
             {
                 // As many opposing cards as allowed, best first; ours only to reach the minimum.
-                selected.AddRange(theirs.OrderByDescending(Value).Take(max));
-                selected.AddRange(ours.OrderBy(Value).Take(System.Math.Max(0, min - selected.Count)));
+                selected.AddRange(theirs.OrderByDescending(worth).Take(max));
+                selected.AddRange(ours.OrderBy(worth).Take(System.Math.Max(0, min - selected.Count)));
                 return selected.Count >= min ? selected : null;
             }
 
             if (GainHints.Contains(hint))
             {
-                selected.AddRange(ours.OrderByDescending(Value));
-                selected.AddRange(theirs.OrderByDescending(Value));
+                selected.AddRange(ours.OrderByDescending(worth));
+                selected.AddRange(theirs.OrderByDescending(worth));
                 return selected.Take(max).ToList();
             }
 
             // Unknown purpose: pick the minimum, best cards first.
-            selected.AddRange(ours.OrderByDescending(Value));
-            selected.AddRange(theirs.OrderByDescending(Value));
+            selected.AddRange(ours.OrderByDescending(worth));
+            selected.AddRange(theirs.OrderByDescending(worth));
             return selected.Take(min).ToList();
         }
 
