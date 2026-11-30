@@ -22,6 +22,14 @@ namespace WindBot.Game.AI.Decks
     // Sample bosses: one executor, a deck each, behaviour from Decks/goat-bosses.json.
     [Deck("GoatSampleMachine", "AI_GoatSampleMachine", "NotFinished")]
     [Deck("GoatSampleFire", "AI_GoatSampleFire", "NotFinished")]
+    // Advent calendar (December), week 1: one Frost Sentinel per door, see Decks/goat-bosses.json.
+    [Deck("AdvFenn", "AI_AdvFenn", "NotFinished")]
+    [Deck("AdvCeniza", "AI_AdvCeniza", "NotFinished")]
+    [Deck("AdvFarolero", "AI_AdvFarolero", "NotFinished")]
+    [Deck("AdvPina", "AI_AdvPina", "NotFinished")]
+    [Deck("AdvCascabel", "AI_AdvCascabel", "NotFinished")]
+    [Deck("AdvCarambano", "AI_AdvCarambano", "NotFinished")]
+    [Deck("AdvJengibre", "AI_AdvJengibre", "NotFinished")]
     public class GoatExecutor : DefaultExecutor
     {
         private const int MaxSpellTrapSetsPerTurn = 3;
@@ -36,11 +44,12 @@ namespace WindBot.Game.AI.Decks
             _profile = GoatBossProfile.For(ai.Game.Deck);
             _knownActivations = new Dictionary<int, Func<bool>>
             {
-                { _CardId.MysticalSpaceTyphoon, DefaultMysticalSpaceTyphoon },
+                { _CardId.MysticalSpaceTyphoon, SpellTrapRemoval },
+                { _CardId.DustTornado, SpellTrapRemoval },
                 { _CardId.HeavyStorm, DefaultHeavyStorm },
                 { _CardId.HarpiesFeatherDuster, DefaultHarpiesFeatherDusterFirst },
-                { _CardId.BookOfMoon, DefaultBookOfMoon },
-                { _CardId.Scapegoat, DefaultScapegoat },
+                { _CardId.BookOfMoon, BookOfMoon },
+                { _CardId.Scapegoat, Scapegoat },
                 { _CardId.CallOfTheHaunted, DefaultCallOfTheHaunted },
                 { _CardId.CompulsoryEvacuationDevice, DefaultCompulsoryEvacuationDevice },
                 { _CardId.SolemnJudgment, DefaultSolemnJudgment },
@@ -56,6 +65,8 @@ namespace WindBot.Game.AI.Decks
                 if (!_knownActivations.ContainsKey(negator))
                     _knownActivations.Add(negator, NegationResponse);
             }
+            foreach (int trick in GoatCards.BattleProtection)
+                _knownActivations[trick] = BattleProtection;
 
             AddExecutor(ExecutorType.Activate, KnownActivation);
             AddExecutor(ExecutorType.SpSummon, SpecialSummon);
@@ -134,7 +145,190 @@ namespace WindBot.Game.AI.Decks
                 return false;
             if (OfficialCode(Card) == _CardId.SolemnJudgment && Bot.LifePoints <= _profile.ChainLifeFloor)
                 return false;
-            return _knownActivations[OfficialCode(Card)]();
+            if (_knownActivations[OfficialCode(Card)]())
+                return true;
+            return TargetedByOpponent(Card) && UseBeforeLosing();
+        }
+
+        // The opponent's last chain link targets this set card: it is about to
+        // be destroyed or flipped, so use it now when it still does something.
+        private bool TargetedByOpponent(ClientCard card)
+        {
+            return Duel.LastChainPlayer == 1 && Duel.LastChainTargets.Contains(card);
+        }
+
+        private bool UseBeforeLosing()
+        {
+            int code = OfficialCode(Card);
+            if (code == _CardId.BookOfMoon)
+            {
+                ClientCard monster = Enemy.GetMonsters()
+                    .Where(card => card.IsFaceup() && !IsHandledInCurrentChain(card) && !GivesFlipBack(card))
+                    .GetHighestAttackMonster(true)
+                    ?? Bot.GetMonsters().FirstOrDefault(card => card.IsFaceup() && card.HasType(CardType.Flip));
+                if (monster == null)
+                    return false;
+                AI.SelectCard(monster);
+                return true;
+            }
+            if (code == _CardId.MysticalSpaceTyphoon || code == _CardId.DustTornado)
+            {
+                ClientCard target = Enemy.GetSpells().FirstOrDefault(card => !IsHandledInCurrentChain(card));
+                if (target == null)
+                    return false;
+                AI.SelectCard(target);
+                return true;
+            }
+            if (code == _CardId.Scapegoat)
+                return Bot.GetMonsterCount() <= 1;
+            if (code == _CardId.CallOfTheHaunted)
+                return Bot.Graveyard.Any(card => card.IsMonster()) || Enemy.Graveyard.Any(card => card.IsMonster());
+            if (code == _CardId.CompulsoryEvacuationDevice)
+                return Enemy.GetMonsterCount() > 0;
+            return false;
+        }
+
+        // Book of Moon, in order: save our monster from an opposing card that
+        // needs it face-up; stop an attack that hurts; re-arm our own Flip
+        // monster in the opponent's End Phase; in our Main Phase 1, flip down
+        // the opposing monster that blocks our attack. Never on an opposing Flip
+        // monster or Tsukuyomi, which would get its effect again.
+        private bool BookOfMoon()
+        {
+            if (Duel.CurrentChain.Any(card => card.Controller == 0 && OfficialCode(card) == _CardId.BookOfMoon))
+                return false;
+
+            ClientCard last = Duel.CurrentChain.LastOrDefault();
+            if (last != null)
+            {
+                if (last.Controller != 1 || !GoatCards.NeedsFaceUpTarget.Contains(OfficialCode(last)))
+                    return false;
+                ClientCard saved = Duel.LastChainTargets
+                    .FirstOrDefault(card => card.Controller == 0 && card.Location == CardLocation.MonsterZone && card.IsFaceup());
+                if (saved == null)
+                    return false;
+                AI.SelectCard(saved);
+                return true;
+            }
+
+            if (Duel.Player == 1)
+            {
+                if (Bot.UnderAttack)
+                {
+                    ClientCard attacker = Enemy.BattlingMonster;
+                    if (attacker == null || !attacker.IsFaceup() || !AttackHurts(attacker, Bot.BattlingMonster))
+                        return false;
+                    if (GivesFlipBack(attacker) && Bot.BattlingMonster != null)
+                        return false;
+                    AI.SelectCard(attacker);
+                    return true;
+                }
+                if (Duel.Phase == DuelPhase.End)
+                {
+                    ClientCard flip = Bot.GetMonsters().FirstOrDefault(card => card.IsFaceup() && card.HasType(CardType.Flip));
+                    if (flip == null)
+                        return false;
+                    AI.SelectCard(flip);
+                    return true;
+                }
+                return false;
+            }
+
+            if (Duel.Phase != DuelPhase.Main1)
+                return false;
+            ClientCard blocker = PathBlocker();
+            if (blocker == null)
+                return false;
+            AI.SelectCard(blocker);
+            return true;
+        }
+
+        private bool GivesFlipBack(ClientCard card)
+        {
+            return card.HasType(CardType.Flip) || OfficialCode(card) == 34853266; // Tsukuyomi
+        }
+
+        // A direct attack of 1000 or more (or lethal), or one that destroys our monster.
+        private bool AttackHurts(ClientCard attacker, ClientCard defender)
+        {
+            if (defender == null)
+                return attacker.Attack >= 1000 || attacker.Attack >= Bot.LifePoints;
+            if (defender.IsAttack())
+                return attacker.Attack >= defender.Attack;
+            return attacker.Attack > defender.Defense;
+        }
+
+        // The strongest face-up opposing monster that none of our attackers beats
+        // now but one of them beats once it is face-down (its DEF).
+        private ClientCard PathBlocker()
+        {
+            List<ClientCard> attackers = Bot.GetMonsters()
+                .Where(card => card.IsFaceup() && !card.Attacked && card.Attack > 0)
+                .ToList();
+            if (attackers.Count == 0)
+                return null;
+            int ourBest = attackers.Max(card => card.Attack);
+            return Enemy.GetMonsters()
+                .Where(card => card.IsFaceup() && !GivesFlipBack(card) && !IsHandledInCurrentChain(card)
+                    && card.GetDefensePower() >= ourBest && card.Defense < ourBest)
+                .OrderByDescending(card => card.Attack)
+                .FirstOrDefault();
+        }
+
+        // MST and Dust Tornado: break an opposing Continuous, Equip or Field card
+        // in response to its activation; otherwise keep human timing (floodgates
+        // at once, set cards at the opponent's End Phase or in our Main Phase 1),
+        // never during the Battle Phase.
+        private bool SpellTrapRemoval()
+        {
+            ClientCard last = Duel.CurrentChain.LastOrDefault();
+            if (last != null && last.Controller == 1 && last.Location == CardLocation.SpellZone
+                && !IsHandledInCurrentChain(last)
+                && (last.HasType(CardType.Continuous) || last.HasType(CardType.Equip) || last.HasType(CardType.Field)))
+            {
+                AI.SelectCard(last);
+                return true;
+            }
+            if (Duel.LastChainPlayer == 0 || IsBattlePhase())
+                return false;
+            return DefaultEndPhaseSpellTrapRemoval();
+        }
+
+        private bool IsBattlePhase()
+        {
+            return Duel.Phase >= DuelPhase.BattleStart && Duel.Phase <= DuelPhase.Battle;
+        }
+
+        // Waboku, Threatening Roar and Negate Attack wait for an attack that hurts:
+        // a direct attack, or one that would destroy one of our monsters.
+        private bool BattleProtection()
+        {
+            if (Duel.Player != 1 || !Bot.UnderAttack)
+                return false;
+            ClientCard attacker = Enemy.BattlingMonster;
+            ClientCard defender = Bot.BattlingMonster;
+            if (attacker == null)
+                return false;
+            if (defender == null)
+                return true;
+            if (defender.IsAttack())
+                return attacker.Attack >= defender.Attack;
+            return attacker.Attack > defender.Defense;
+        }
+
+        // Removal that can also hit our own cards needs a target on the opponent's side.
+        private bool HasOpposingTarget(ClientCard card)
+        {
+            int code = OfficialCode(card);
+            if (GoatCards.TargetsFaceDownMonster.Contains(code))
+                return Enemy.GetMonsters().Any(monster => monster.IsFacedown());
+            if (GoatCards.TargetsFaceUpMonster.Contains(code))
+                return Enemy.GetMonsters().Any(monster => monster.IsFaceup());
+            if (GoatCards.TargetsMonster.Contains(code))
+                return Enemy.GetMonsterCount() > 0;
+            if (GoatCards.TargetsSpellTrap.Contains(code))
+                return Enemy.GetSpells().Count > 0;
+            return true;
         }
 
         private bool SpecialSummon()
@@ -149,6 +343,10 @@ namespace WindBot.Game.AI.Decks
             // Never answer our own chain link with another card.
             if (Duel.LastChainPlayer == 0)
                 return false;
+            if (!HasOpposingTarget(Card))
+                return false;
+            if (TargetedByOpponent(Card))
+                return true;
 
             if (Card.IsMonster())
                 return true;
@@ -218,21 +416,66 @@ namespace WindBot.Game.AI.Decks
             return Enemy.GetMonsters().Any(card => card.IsFaceup() && card.Attack >= 1900 && card.Attack > ourBest);
         }
 
+        // Scapegoat is a shield: tokens when an attack would hurt, never spent
+        // at the End Phase. A chain link that targets it uses it first (UseBeforeLosing).
+        private bool Scapegoat()
+        {
+            if (Duel.Player != 1 || !Bot.UnderAttack)
+                return false;
+            ClientCard attacker = Enemy.BattlingMonster;
+            return attacker != null && AttackHurts(attacker, Bot.BattlingMonster);
+        }
+
         // Pre-errata Ring of Destruction deals the destroyed monster's ATK to
-        // both players: never pick a monster whose ATK would end the bot first.
+        // both players. In order: finish the opponent when we survive it;
+        // destroy an attacker whose attack hurts; clear a monster that blocks
+        // our attacks in their End Phase or our Main Phase 1. Never below the
+        // profile's life floor, never on a small monster or a floater, and the
+        // blocker case only while we lead on life points.
         private bool RingOfDestruction()
         {
             if (Duel.LastChainPlayer == 0)
                 return false;
             List<ClientCard> targets = Enemy.GetMonsters()
-                .Where(card => card.IsFaceup() && card.Attack < Bot.LifePoints)
-                .OrderByDescending(card => card.Attack)
+                .Where(card => card.IsFaceup() && !IsHandledInCurrentChain(card) && card.Attack < Bot.LifePoints)
                 .ToList();
-            ClientCard lethal = targets.FirstOrDefault(card => card.Attack >= Enemy.LifePoints);
-            ClientCard target = lethal ?? targets.FirstOrDefault(card => card.Attack >= Util.GetBestPower(Bot));
-            if (target == null)
+
+            ClientCard lethal = targets
+                .Where(card => card.Attack >= Enemy.LifePoints)
+                .OrderBy(card => card.Attack)
+                .FirstOrDefault();
+            if (lethal != null)
+            {
+                AI.SelectCard(lethal);
+                return true;
+            }
+
+            targets = targets
+                .Where(card => Bot.LifePoints - card.Attack >= _profile.ChainLifeFloor
+                    && card.Attack >= 1500 && !GoatCards.Floaters.Contains(OfficialCode(card)))
+                .ToList();
+
+            if (Duel.Player == 1 && Bot.UnderAttack)
+            {
+                ClientCard attacker = Enemy.BattlingMonster;
+                if (attacker == null || !targets.Contains(attacker) || !AttackHurts(attacker, Bot.BattlingMonster))
+                    return false;
+                AI.SelectCard(attacker);
+                return true;
+            }
+
+            bool window = (Duel.Player == 1 && Duel.Phase == DuelPhase.End)
+                || (Duel.Player == 0 && Duel.Phase == DuelPhase.Main1);
+            if (!window || Bot.LifePoints <= Enemy.LifePoints)
                 return false;
-            AI.SelectCard(target);
+            int ourBest = Bot.GetMonsterCount() == 0 ? 0 : Util.GetBestPower(Bot);
+            ClientCard blocker = targets
+                .Where(card => card.GetDefensePower() >= ourBest)
+                .OrderByDescending(card => card.Attack)
+                .FirstOrDefault();
+            if (blocker == null)
+                return false;
+            AI.SelectCard(blocker);
             return true;
         }
 
