@@ -49,7 +49,7 @@ namespace WindBot.Game.AI.Decks
                 { _CardId.HeavyStorm, DefaultHeavyStorm },
                 { _CardId.HarpiesFeatherDuster, DefaultHarpiesFeatherDusterFirst },
                 { _CardId.BookOfMoon, BookOfMoon },
-                { _CardId.Scapegoat, DefaultScapegoat },
+                { _CardId.Scapegoat, Scapegoat },
                 { _CardId.CallOfTheHaunted, DefaultCallOfTheHaunted },
                 { _CardId.CompulsoryEvacuationDevice, DefaultCompulsoryEvacuationDevice },
                 { _CardId.SolemnJudgment, DefaultSolemnJudgment },
@@ -416,21 +416,66 @@ namespace WindBot.Game.AI.Decks
             return Enemy.GetMonsters().Any(card => card.IsFaceup() && card.Attack >= 1900 && card.Attack > ourBest);
         }
 
+        // Scapegoat is a shield: tokens when an attack would hurt, never spent
+        // at the End Phase. A chain link that targets it uses it first (UseBeforeLosing).
+        private bool Scapegoat()
+        {
+            if (Duel.Player != 1 || !Bot.UnderAttack)
+                return false;
+            ClientCard attacker = Enemy.BattlingMonster;
+            return attacker != null && AttackHurts(attacker, Bot.BattlingMonster);
+        }
+
         // Pre-errata Ring of Destruction deals the destroyed monster's ATK to
-        // both players: never pick a monster whose ATK would end the bot first.
+        // both players. In order: finish the opponent when we survive it;
+        // destroy an attacker whose attack hurts; clear a monster that blocks
+        // our attacks in their End Phase or our Main Phase 1. Never below the
+        // profile's life floor, never on a small monster or a floater, and the
+        // blocker case only while we lead on life points.
         private bool RingOfDestruction()
         {
             if (Duel.LastChainPlayer == 0)
                 return false;
             List<ClientCard> targets = Enemy.GetMonsters()
-                .Where(card => card.IsFaceup() && card.Attack < Bot.LifePoints)
-                .OrderByDescending(card => card.Attack)
+                .Where(card => card.IsFaceup() && !IsHandledInCurrentChain(card) && card.Attack < Bot.LifePoints)
                 .ToList();
-            ClientCard lethal = targets.FirstOrDefault(card => card.Attack >= Enemy.LifePoints);
-            ClientCard target = lethal ?? targets.FirstOrDefault(card => card.Attack >= Util.GetBestPower(Bot));
-            if (target == null)
+
+            ClientCard lethal = targets
+                .Where(card => card.Attack >= Enemy.LifePoints)
+                .OrderBy(card => card.Attack)
+                .FirstOrDefault();
+            if (lethal != null)
+            {
+                AI.SelectCard(lethal);
+                return true;
+            }
+
+            targets = targets
+                .Where(card => Bot.LifePoints - card.Attack >= _profile.ChainLifeFloor
+                    && card.Attack >= 1500 && !GoatCards.Floaters.Contains(OfficialCode(card)))
+                .ToList();
+
+            if (Duel.Player == 1 && Bot.UnderAttack)
+            {
+                ClientCard attacker = Enemy.BattlingMonster;
+                if (attacker == null || !targets.Contains(attacker) || !AttackHurts(attacker, Bot.BattlingMonster))
+                    return false;
+                AI.SelectCard(attacker);
+                return true;
+            }
+
+            bool window = (Duel.Player == 1 && Duel.Phase == DuelPhase.End)
+                || (Duel.Player == 0 && Duel.Phase == DuelPhase.Main1);
+            if (!window || Bot.LifePoints <= Enemy.LifePoints)
                 return false;
-            AI.SelectCard(target);
+            int ourBest = Bot.GetMonsterCount() == 0 ? 0 : Util.GetBestPower(Bot);
+            ClientCard blocker = targets
+                .Where(card => card.GetDefensePower() >= ourBest)
+                .OrderByDescending(card => card.Attack)
+                .FirstOrDefault();
+            if (blocker == null)
+                return false;
+            AI.SelectCard(blocker);
             return true;
         }
 
