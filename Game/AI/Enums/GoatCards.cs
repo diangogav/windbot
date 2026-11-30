@@ -73,10 +73,38 @@ namespace WindBot.Game.AI.Enums
             37576645, // Reckless Greed
             53046408, // Emergency Provisions
             73915051, // Scapegoat
+            97077563, // Call of the Haunted
+        };
+
+        // Battle tricks: kept for an attack that would deal damage or destroy one of our monsters.
+        public static readonly HashSet<int> BattleProtection = new HashSet<int>
+        {
             12607053, // Waboku
             36361633, // Threatening Roar
             14315573, // Negate Attack
-            97077563, // Call of the Haunted
+        };
+
+        // Removal that may also hit our own cards: activated only when the opponent
+        // has a card it can take. Grouped by what the card targets.
+        public static readonly HashSet<int> TargetsFaceDownMonster = new HashSet<int>
+        {
+            71044499, // Nobleman of Crossout
+        };
+
+        public static readonly HashSet<int> TargetsFaceUpMonster = new HashSet<int>
+        {
+            34853266, // Tsukuyomi
+            19230407, // Offerings to the Doomed
+        };
+
+        public static readonly HashSet<int> TargetsMonster = new HashSet<int>
+        {
+            74131780, // Exiled Force
+        };
+
+        public static readonly HashSet<int> TargetsSpellTrap = new HashSet<int>
+        {
+            71413901, // Breaker the Magical Warrior
         };
 
         // Traps whose best moment is the opponent's Draw Phase.
@@ -85,6 +113,17 @@ namespace WindBot.Game.AI.Enums
             55773067, // Drop Off
             64697231, // Trap Dustshoot
             35316708, // Time Seal
+        };
+
+        // Opposing cards that need a face-up monster: flipping our target face-down
+        // in response (Book of Moon) makes them lose their effect.
+        public static readonly HashSet<int> NeedsFaceUpTarget = new HashSet<int>
+        {
+            45986603, // Snatch Steal
+            83555666, // Ring of Destruction
+            98045062, // Enemy Controller
+            19230407, // Offerings to the Doomed
+            34853266, // Tsukuyomi
         };
 
         // Opposing monsters that survive battle or punish the attacker.
