@@ -22,6 +22,14 @@ namespace WindBot.Game.AI.Decks
     // Sample bosses: one executor, a deck each, behaviour from Decks/goat-bosses.json.
     [Deck("GoatSampleMachine", "AI_GoatSampleMachine", "NotFinished")]
     [Deck("GoatSampleFire", "AI_GoatSampleFire", "NotFinished")]
+    // Advent calendar (December), week 1: one Frost Sentinel per door, see Decks/goat-bosses.json.
+    [Deck("AdvFenn", "AI_AdvFenn", "NotFinished")]
+    [Deck("AdvCeniza", "AI_AdvCeniza", "NotFinished")]
+    [Deck("AdvFarolero", "AI_AdvFarolero", "NotFinished")]
+    [Deck("AdvPina", "AI_AdvPina", "NotFinished")]
+    [Deck("AdvCascabel", "AI_AdvCascabel", "NotFinished")]
+    [Deck("AdvCarambano", "AI_AdvCarambano", "NotFinished")]
+    [Deck("AdvJengibre", "AI_AdvJengibre", "NotFinished")]
     public class GoatExecutor : DefaultExecutor
     {
         private const int MaxSpellTrapSetsPerTurn = 3;
