@@ -30,6 +30,14 @@ namespace WindBot.Game.AI.Decks
     [Deck("AdvCascabel", "AI_AdvCascabel", "NotFinished")]
     [Deck("AdvCarambano", "AI_AdvCarambano", "NotFinished")]
     [Deck("AdvJengibre", "AI_AdvJengibre", "NotFinished")]
+    // Week 2.
+    [Deck("AdvGemelas", "AI_AdvGemelas", "NotFinished")]
+    [Deck("AdvCarbon", "AI_AdvCarbon", "NotFinished")]
+    [Deck("AdvVentisca", "AI_AdvVentisca", "NotFinished")]
+    [Deck("AdvOropel", "AI_AdvOropel", "NotFinished")]
+    [Deck("AdvVillancico", "AI_AdvVillancico", "NotFinished")]
+    [Deck("AdvAurora", "AI_AdvAurora", "NotFinished")]
+    [Deck("AdvNox", "AI_AdvNox", "NotFinished")]
     public class GoatExecutor : DefaultExecutor
     {
         private const int MaxSpellTrapSetsPerTurn = 3;
