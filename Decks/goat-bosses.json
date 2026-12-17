@@ -6,5 +6,11 @@
 	{ "name": "CrOcean", "aggression": 0.6, "holdTraps": false, "chainLifeFloor": 2000 },
 	{ "name": "CrZombie", "aggression": 0.7, "holdTraps": true, "chainLifeFloor": 2000 },
 	{ "name": "CrFlip", "aggression": 0.4, "holdTraps": true, "chainLifeFloor": 2000 },
-	{ "name": "CrDragon", "aggression": 0.8, "holdTraps": true, "chainLifeFloor": 2000 }
+	{ "name": "CrDragon", "aggression": 0.8, "holdTraps": true, "chainLifeFloor": 2000 },
+	{ "name": "CrReptile", "aggression": 0.7, "holdTraps": false, "chainLifeFloor": 2000 },
+	{ "name": "CrSpell", "aggression": 0.5, "holdTraps": true, "chainLifeFloor": 2000 },
+	{ "name": "CrBurn", "aggression": 0.4, "holdTraps": false, "chainLifeFloor": 3000 },
+	{ "name": "CrGrave", "aggression": 0.6, "holdTraps": true, "chainLifeFloor": 2000 },
+	{ "name": "CrFiend", "aggression": 0.8, "holdTraps": true, "chainLifeFloor": 2000 },
+	{ "name": "CrSerpent", "aggression": 0.6, "holdTraps": true, "chainLifeFloor": 2000 }
 ]
