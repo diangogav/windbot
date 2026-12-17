@@ -1,4 +1,10 @@
 [
 	{ "name": "GoatSampleMachine", "aggression": 0.8, "holdTraps": false, "chainLifeFloor": 1000 },
-	{ "name": "GoatSampleFire", "aggression": 0.2, "holdTraps": true, "chainLifeFloor": 3000 }
+	{ "name": "GoatSampleFire", "aggression": 0.2, "holdTraps": true, "chainLifeFloor": 3000 },
+	{ "name": "CrWarrior", "aggression": 0.6, "holdTraps": false, "chainLifeFloor": 2000 },
+	{ "name": "CrInsect", "aggression": 0.5, "holdTraps": false, "chainLifeFloor": 2000 },
+	{ "name": "CrOcean", "aggression": 0.6, "holdTraps": false, "chainLifeFloor": 2000 },
+	{ "name": "CrZombie", "aggression": 0.7, "holdTraps": true, "chainLifeFloor": 2000 },
+	{ "name": "CrFlip", "aggression": 0.4, "holdTraps": true, "chainLifeFloor": 2000 },
+	{ "name": "CrDragon", "aggression": 0.8, "holdTraps": true, "chainLifeFloor": 2000 }
 ]
