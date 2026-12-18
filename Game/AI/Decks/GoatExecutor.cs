@@ -46,6 +46,20 @@ namespace WindBot.Game.AI.Decks
     [Deck("AdvRelojeria", "AI_AdvRelojeria", "NotFinished")]
     [Deck("AdvSierpe", "AI_AdvSierpe", "NotFinished")]
     [Deck("AdvSolsticio", "AI_AdvSolsticio", "NotFinished")]
+    // Chronicles campaign rivals, from the easiest to the hardest.
+    [Deck("CrWarrior", "AI_CrWarrior", "NotFinished")]
+    [Deck("CrInsect", "AI_CrInsect", "NotFinished")]
+    [Deck("CrOcean", "AI_CrOcean", "NotFinished")]
+    [Deck("CrZombie", "AI_CrZombie", "NotFinished")]
+    [Deck("CrFlip", "AI_CrFlip", "NotFinished")]
+    [Deck("CrDragon", "AI_CrDragon", "NotFinished")]
+    // Second arc.
+    [Deck("CrReptile", "AI_CrReptile", "NotFinished")]
+    [Deck("CrSpell", "AI_CrSpell", "NotFinished")]
+    [Deck("CrBurn", "AI_CrBurn", "NotFinished")]
+    [Deck("CrGrave", "AI_CrGrave", "NotFinished")]
+    [Deck("CrFiend", "AI_CrFiend", "NotFinished")]
+    [Deck("CrSerpent", "AI_CrSerpent", "NotFinished")]
     public class GoatExecutor : DefaultExecutor
     {
         private const int MaxSpellTrapSetsPerTurn = 3;
