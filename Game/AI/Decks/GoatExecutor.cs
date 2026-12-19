@@ -97,13 +97,15 @@ namespace WindBot.Game.AI.Decks
             }
             foreach (int trick in GoatCards.BattleProtection)
                 _knownActivations[trick] = BattleProtection;
+            foreach (int boost in GoatCards.AttackBoosts.Keys)
+                _knownActivations[boost] = AttackBoost;
 
             AddExecutor(ExecutorType.Activate, KnownActivation);
             AddExecutor(ExecutorType.SpSummon, SpecialSummon);
             AddExecutor(ExecutorType.Activate, GenericActivation);
             AddExecutor(ExecutorType.Summon, NormalSummon);
             AddExecutor(ExecutorType.MonsterSet, MonsterSet);
-            AddExecutor(ExecutorType.Repos, DefaultMonsterRepos);
+            AddExecutor(ExecutorType.Repos, MonsterRepos);
             AddExecutor(ExecutorType.SpellSet, SpellTrapSet);
         }
 
@@ -121,6 +123,13 @@ namespace WindBot.Game.AI.Decks
             IList<ClientCard> baseSelection = base.OnSelectCard(cards, min, max, hint, cancelable);
             if (baseSelection != null)
                 return baseSelection;
+            // A face-up pick among our own monsters is a boost: it goes to the one that can still attack.
+            if (hint == HintMsg.Faceup && cards.Count > 0 && cards.All(card => card.Controller == 0))
+                return cards
+                    .OrderByDescending(card => card.IsAttack() && !card.Attacked)
+                    .ThenByDescending(card => card.Attack)
+                    .Take(Math.Max(min, 1))
+                    .ToList();
             return CardValue.ByHint(cards, hint, min, max, GoatValue);
         }
 
@@ -346,6 +355,59 @@ namespace WindBot.Game.AI.Decks
             return attacker.Attack > defender.Defense;
         }
 
+        // Rush Recklessly and the like: on our turn, in Main Phase 1 or the Battle
+        // Phase, when the boost lets a monster that can still attack beat what
+        // stops it; on the opponent's turn, to win a battle we would lose. Never
+        // at the first open window of the turn.
+        private bool AttackBoost()
+        {
+            int boost = GoatCards.AttackBoosts[OfficialCode(Card)];
+            if (Duel.Player == 1)
+            {
+                ClientCard defender = Bot.BattlingMonster;
+                ClientCard attacker = Enemy.BattlingMonster;
+                if (!Bot.UnderAttack || defender == null || attacker == null || !defender.IsAttack())
+                    return false;
+                if (attacker.Attack < defender.Attack || defender.Attack + boost <= attacker.Attack)
+                    return false;
+                AI.SelectCard(defender);
+                return true;
+            }
+            if (Duel.Phase != DuelPhase.Main1 && !IsBattlePhase())
+                return false;
+            List<ClientCard> blockers = Enemy.GetMonsters().ToList();
+            if (blockers.Count == 0)
+                return false;
+            int wall = blockers.Max(card => card.GetDefensePower());
+            ClientCard striker = Bot.GetMonsters()
+                .Where(card => card.IsFaceup() && card.IsAttack() && !card.Attacked && !IsHandledInCurrentChain(card)
+                    && card.Attack <= wall && card.Attack + boost > wall)
+                .OrderByDescending(card => card.Attack)
+                .FirstOrDefault();
+            if (striker == null)
+                return false;
+            AI.SelectCard(striker);
+            return true;
+        }
+
+        // Defense only for a monster that an opposing attacker beats and that holds
+        // better on its DEF; never while our Swords of Revealing Light stop attacks.
+        // A monster in defense comes back to attack when nothing on the field beats it.
+        private bool MonsterRepos()
+        {
+            if (Card.IsFacedown() || Card.IsMonsterInvincible() || Card.Attack == 0)
+                return DefaultMonsterRepos();
+            int threat = Enemy.GetMonsters()
+                .Where(card => card.IsFaceup() && card.IsAttack())
+                .Select(card => card.Attack)
+                .DefaultIfEmpty(0)
+                .Max();
+            bool swordsUp = Bot.HasInSpellZone(GoatCards.SwordsOfRevealingLight, true);
+            if (Card.IsAttack())
+                return !swordsUp && threat > Card.Attack && Card.Defense > Card.Attack;
+            return swordsUp || threat <= Card.Attack || Card.Attack >= Card.Defense;
+        }
+
         // Removal that can also hit our own cards needs a target on the opponent's side.
         private bool HasOpposingTarget(ClientCard card)
         {
@@ -386,6 +448,9 @@ namespace WindBot.Game.AI.Decks
                 return OpponentChainWorthAnswering();
             if (Card.HasType(CardType.Continuous) && Bot.HasInSpellZone(Card.Id, true))
                 return false;
+            // On our turn a Quick-Play waits for a Main Phase, never the Draw or Standby Phase.
+            if (Card.HasType(CardType.QuickPlay))
+                return Duel.Phase == DuelPhase.Main1 || Duel.Phase == DuelPhase.Main2;
             return Duel.Player == 0;
         }
 

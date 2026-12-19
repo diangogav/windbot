@@ -7,6 +7,14 @@ namespace WindBot.Game.AI.Enums
     // alias (GoatExecutor.OfficialCode), not ClientCard.Id.
     public static class GoatCards
     {
+        public const int SwordsOfRevealingLight = 72302403;
+
+        // Quick-Play boosts of one of our monster's ATK until the end of the turn, by the amount they add.
+        public static readonly Dictionary<int, int> AttackBoosts = new Dictionary<int, int>
+        {
+            { 70046172, 700 }, // Rush Recklessly
+        };
+
         // Opposing cards that destroy, banish, take, flip, discard or bounce our cards.
         // A chain link from one of these is worth answering.
         public static readonly HashSet<int> Removal = new HashSet<int>
