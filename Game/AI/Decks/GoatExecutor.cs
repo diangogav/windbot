@@ -46,6 +46,10 @@ namespace WindBot.Game.AI.Decks
     [Deck("AdvRelojeria", "AI_AdvRelojeria", "NotFinished")]
     [Deck("AdvSierpe", "AI_AdvSierpe", "NotFinished")]
     [Deck("AdvSolsticio", "AI_AdvSolsticio", "NotFinished")]
+    // Week 4.
+    [Deck("AdvEspectro", "AI_AdvEspectro", "NotFinished")]
+    [Deck("AdvGuardia", "AI_AdvGuardia", "NotFinished")]
+    [Deck("AdvPrimero", "AI_AdvPrimero", "NotFinished")]
     // Chronicles campaign rivals, from the easiest to the hardest.
     [Deck("CrWarrior", "AI_CrWarrior", "NotFinished")]
     [Deck("CrInsect", "AI_CrInsect", "NotFinished")]
