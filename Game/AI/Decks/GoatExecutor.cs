@@ -64,6 +64,8 @@ namespace WindBot.Game.AI.Decks
     [Deck("CrGrave", "AI_CrGrave", "NotFinished")]
     [Deck("CrFiend", "AI_CrFiend", "NotFinished")]
     [Deck("CrSerpent", "AI_CrSerpent", "NotFinished")]
+    // Chronicles visiting gods.
+    [Deck("CrFalcon", "AI_CrFalcon", "NotFinished")]
     public class GoatExecutor : DefaultExecutor
     {
         private const int MaxSpellTrapSetsPerTurn = 3;
