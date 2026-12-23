@@ -12,5 +12,6 @@
 	{ "name": "CrBurn", "aggression": 0.4, "holdTraps": false, "chainLifeFloor": 3000 },
 	{ "name": "CrGrave", "aggression": 0.6, "holdTraps": true, "chainLifeFloor": 2000 },
 	{ "name": "CrFiend", "aggression": 0.8, "holdTraps": true, "chainLifeFloor": 2000 },
-	{ "name": "CrSerpent", "aggression": 0.6, "holdTraps": true, "chainLifeFloor": 2000 }
+	{ "name": "CrSerpent", "aggression": 0.6, "holdTraps": true, "chainLifeFloor": 2000 },
+	{ "name": "CrFalcon", "aggression": 0.6, "holdTraps": true, "chainLifeFloor": 2000 }
 ]
