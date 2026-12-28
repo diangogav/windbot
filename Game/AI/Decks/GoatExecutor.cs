@@ -105,6 +105,8 @@ namespace WindBot.Game.AI.Decks
                 _knownActivations[trick] = BattleProtection;
             foreach (int boost in GoatCards.AttackBoosts.Keys)
                 _knownActivations[boost] = AttackBoost;
+            foreach (int equip in GoatCards.FriendlyEquips.Keys)
+                _knownActivations[equip] = EquipOwnMonster;
 
             AddExecutor(ExecutorType.Activate, KnownActivation);
             AddExecutor(ExecutorType.SpSummon, SpecialSummon);
@@ -401,6 +403,8 @@ namespace WindBot.Game.AI.Decks
         // A monster in defense comes back to attack when nothing on the field beats it.
         private bool MonsterRepos()
         {
+            if (Card.IsFacedown() && FlipToStrike())
+                return true;
             if (Card.IsFacedown() || Card.IsMonsterInvincible() || Card.Attack == 0)
                 return DefaultMonsterRepos();
             int threat = Enemy.GetMonsters()
@@ -437,6 +441,10 @@ namespace WindBot.Game.AI.Decks
         private bool GenericActivation()
         {
             if (IsKnown(Card) || DefaultCheckWhetherCardIsNegated(Card))
+                return false;
+            // An Equip Spell we know nothing about waits for a face-up monster of ours.
+            if (Card.HasType(CardType.Equip) && !GoatCards.EquipsForOthers.Contains(OfficialCode(Card))
+                && !Bot.GetMonsters().Any(card => card.IsFaceup()))
                 return false;
             // Never answer our own chain link with another card.
             if (Duel.LastChainPlayer == 0)
@@ -582,21 +590,89 @@ namespace WindBot.Game.AI.Decks
 
         // Normal Summon the strongest monster that can be summoned now, when it
         // beats the opponent's best monster or their field is empty; the boss's
-        // aggression moves that line. Flip monsters are Set instead.
+        // aggression moves that line. The ATK counts the Equip and Field Spells
+        // we hold for it. Flip monsters are Set instead.
         private bool NormalSummon()
         {
             if (Card.HasType(CardType.Flip) || !DefaultMonsterSummon())
                 return false;
+            int attack = BoostedAttack(Card);
             if (Bot.Hand.Any(other => other != Card && other.IsMonster()
-                && !other.HasType(CardType.Flip) && other.Level <= 4 && other.Attack > Card.Attack))
+                && !other.HasType(CardType.Flip) && other.Level <= 4 && BoostedAttack(other) > attack))
                 return false;
             if (Enemy.GetMonsterCount() == 0)
                 return true;
             int enemyBest = Util.GetBestPower(Enemy);
-            if (Card.Attack > enemyBest)
-                return _profile.Aggression >= 0.3 || Card.Attack >= enemyBest + 300;
+            if (attack > enemyBest)
+                return _profile.Aggression >= 0.3 || attack >= enemyBest + 300;
             // An aggressive boss also puts a decent beater on the field to pressure.
-            return _profile.Aggression >= 0.7 && Card.Attack >= 1600;
+            return _profile.Aggression >= 0.7 && attack >= 1600;
+        }
+
+        // A face-down monster flips up in Main Phase 1 to attack when, with the
+        // boosts we hold, it beats every opposing monster or they have none.
+        // Flip monsters keep the default timing of their effect.
+        private bool FlipToStrike()
+        {
+            if (Duel.Phase != DuelPhase.Main1 || Card.HasType(CardType.Flip) || Card.Attack == 0)
+                return false;
+            if (Bot.HasInSpellZone(GoatCards.SwordsOfRevealingLight, true) && Enemy.GetMonsterCount() > 0)
+                return false;
+            if (Enemy.GetMonsterCount() == 0)
+                return true;
+            return BoostedAttack(Card) > Util.GetBestPower(Enemy);
+        }
+
+        // A boosting Equip Spell goes on a face-up monster of ours that it fits,
+        // first one that can still attack; with none, it waits in hand.
+        private bool EquipOwnMonster()
+        {
+            if (Duel.Player != 0 || (Duel.Phase != DuelPhase.Main1 && Duel.Phase != DuelPhase.Main2))
+                return false;
+            StatBoost boost = GoatCards.FriendlyEquips[OfficialCode(Card)];
+            ClientCard target = Bot.GetMonsters()
+                .Where(card => card.IsFaceup() && boost.Fits(card) && !IsHandledInCurrentChain(card))
+                .OrderByDescending(card => Duel.Phase == DuelPhase.Main1 && card.IsAttack() && !card.Attacked)
+                .ThenByDescending(card => card.Attack)
+                .FirstOrDefault();
+            if (target == null)
+                return false;
+            AI.SelectCard(target);
+            return true;
+        }
+
+        // The ATK a monster would have face-up on our field: the best Equip Spell
+        // we hold for it (in hand or set) plus the active Field Spell, or ours in
+        // hand when no Field Spell is active.
+        private int BoostedAttack(ClientCard monster)
+        {
+            int equip = Bot.Hand.Concat(Bot.GetSpells().Where(card => card.IsFacedown()))
+                .Select(card => BoostFrom(GoatCards.FriendlyEquips, card, monster))
+                .DefaultIfEmpty(0)
+                .Max();
+            int field;
+            ClientCard active = Bot.GetFieldSpellCard() ?? Enemy.GetFieldSpellCard();
+            if (active != null && active.IsFaceup())
+            {
+                bool alreadyBoosted = monster.Location == CardLocation.MonsterZone && monster.IsFaceup();
+                field = alreadyBoosted ? 0 : BoostFrom(GoatCards.FieldBoosts, active, monster);
+            }
+            else
+            {
+                field = Bot.Hand
+                    .Select(card => BoostFrom(GoatCards.FieldBoosts, card, monster))
+                    .DefaultIfEmpty(0)
+                    .Max();
+            }
+            return monster.Attack + equip + field;
+        }
+
+        private int BoostFrom(Dictionary<int, StatBoost> table, ClientCard card, ClientCard monster)
+        {
+            StatBoost boost;
+            if (card == null || card.Id == 0 || !table.TryGetValue(OfficialCode(card), out boost))
+                return 0;
+            return boost.Fits(monster) ? boost.Attack : 0;
         }
 
         // Set a monster when no Normal Summon was worth it: a Flip monster first,
